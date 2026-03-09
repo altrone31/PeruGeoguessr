@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PerúGuessr — Where in Peru are you?</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=Archivo:wght@300;400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --gold: #C9A84C;
+    --red: #C0392B;
+    --dark: #1a1208;
+    --ink: #2C1810;
+    --parchment: #F5EDD6;
+    --sand: #E8D5A3;
+    --moss: #4A6741;
+    --sky: #2980B9;
+    --white: #FEFAF2;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Archivo', sans-serif;
+    background: var(--dark);
+    color: var(--parchment);
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── SCREENS ── */
+  .screen { display: none; width: 100vw; height: 100vh; }
+  .screen.active { display: flex; }
+
+  /* ── INTRO SCREEN ── */
+  #screen-intro {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(ellipse at 20% 50%, rgba(201,168,76,0.15) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 20%, rgba(192,57,43,0.12) 0%, transparent 50%),
+      linear-gradient(160deg, #1a1208 0%, #2C1810 50%, #0d1a0d 100%);
+    position: relative;
+    overflow: hidden;
+  }
+
+  #screen-intro::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 40px, rgba(201,168,76,0.03) 40px, rgba(201,168,76,0.03) 41px),
+      repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(201,168,76,0.03) 40px, rgba(201,168,76,0.03) 41px);
+    pointer-events: none;
+  }
+
+  .intro-badge {
+    font-family: 'Archivo', sans-serif;
+    font-weight: 300;
+    font-size: 0.7rem;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 1.5rem;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.2s forwards;
+  }
+
+  .intro-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(3.5rem, 8vw, 7rem);
+    font-weight: 700;
+    line-height: 0.9;
+    text-align: center;
+    color: var(--parchment);
+    opacity: 0;
+    animation: fadeUp 0.8s 0.4s forwards;
+  }
+
+  .intro-title span {
+    color: var(--gold);
+    font-style: italic;
+  }
+
+  .intro-subtitle {
+    font-size: 1rem;
+    font-weight: 300;
+    color: var(--sand);
+    margin-top: 1.5rem;
+    text-align: center;
+    max-width: 420px;
+    line-height: 1.6;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.6s forwards;
+  }
+
+  .intro-divider {
+    width: 80px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 2rem auto;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.7s forwards;
+  }
+
+  .intro-rules {
+    display: flex;
+    gap: 2rem;
+    margin-bottom: 3rem;
+    opacity: 0;
+    animation: fadeUp 0.8s 0.8s forwards;
+  }
+
+  .rule-item {
+    text-align: center;
+    font-size: 0.78rem;
+    font-weight: 300;
+    color: var(--sand);
+    letter-spacing: 0.05em;
+  }
+
+  .rule-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.8rem;
+    color: var(--gold);
+    display: block;
+    margin-bottom: 0.3rem;
+  }
+
+  .btn-start {
+    background: transparent;
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-family: 'Archivo', sans-serif;
+    font-weight: 600;
+    font-size: 0.8rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 1rem 3rem;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    animation: fadeUp 0.8s 1s forwards;
+  }
+
+  .btn-start::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--gold);
+    transform: translateX(-100%);
+    transition: transform 0.3s;
+    z-index: -1;
+  }
+
+  .btn-start:hover { color: var(--dark); }
+  .btn-start:hover::before { transform: translateX(0); }
+
+  /* ── GAME SCREEN ── */
+  #screen-game {
+    flex-direction: column;
+    position: relative;
+  }
+
+  .game-header {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.8rem 1.5rem;
+    background: linear-gradient(180deg, rgba(26,18,8,0.95) 0%, transparent 100%);
+    pointer-events: none;
+  }
+
+  .game-logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.2rem;
+    color: var(--gold);
+  }
+
+  .round-info {
+    text-align: center;
+  }
+
+  .round-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--sand);
+    opacity: 0.7;
+  }
+
+  .round-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.4rem;
+    color: var(--parchment);
+  }
+
+  .score-display {
+    text-align: right;
+  }
+
+  .score-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--sand);
+    opacity: 0.7;
+  }
+
+  .score-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.4rem;
+    color: var(--gold);
+  }
+
+  /* Photo area */
+  #photo-container {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    background: #000;
+  }
+
+  #location-photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: opacity 0.5s;
+  }
+
+  .photo-caption {
+    position: absolute;
+    bottom: 1rem;
+    left: 1rem;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: rgba(255,255,255,0.5);
+    text-transform: uppercase;
+  }
+
+  /* Map panel */
+  #map-panel {
+    position: absolute;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    width: 340px;
+    z-index: 200;
+    transition: all 0.3s;
+  }
+
+  #map-panel.expanded {
+    width: 520px;
+  }
+
+  .map-header {
+    background: rgba(26,18,8,0.95);
+    border: 1px solid rgba(201,168,76,0.3);
+    border-bottom: none;
+    padding: 0.6rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .map-title {
+    font-size: 0.65rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--sand);
+  }
+
+  .map-expand-btn {
+    background: none;
+    border: none;
+    color: var(--gold);
+    cursor: pointer;
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+  }
+
+  #map {
+    width: 100%;
+    height: 240px;
+    border: 1px solid rgba(201,168,76,0.3);
+    border-top: none;
+  }
+
+  #map-panel.expanded #map { height: 340px; }
+
+  .map-footer {
+    background: rgba(26,18,8,0.95);
+    border: 1px solid rgba(201,168,76,0.3);
+    border-top: none;
+    padding: 0.8rem 1rem;
+    display: flex;
+    gap: 0.6rem;
+  }
+
+  .btn-guess {
+    flex: 1;
+    background: var(--gold);
+    border: none;
+    color: var(--dark);
+    font-family: 'Archivo', sans-serif;
+    font-weight: 600;
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 0.7rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-guess:hover { background: var(--parchment); }
+  .btn-guess:disabled { background: rgba(201,168,76,0.3); color: rgba(201,168,76,0.5); cursor: not-allowed; }
+
+  .btn-skip {
+    background: transparent;
+    border: 1px solid rgba(201,168,76,0.3);
+    color: var(--sand);
+    font-family: 'Archivo', sans-serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    padding: 0.7rem 1rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-skip:hover { border-color: var(--gold); color: var(--gold); }
+
+  .guess-hint {
+    font-size: 0.62rem;
+    color: rgba(201,168,76,0.6);
+    text-align: center;
+    padding-bottom: 0.2rem;
+    background: rgba(26,18,8,0.95);
+    border-left: 1px solid rgba(201,168,76,0.3);
+    border-right: 1px solid rgba(201,168,76,0.3);
+    padding: 0.3rem;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── RESULT SCREEN ── */
+  #screen-result {
+    flex-direction: column;
+    position: relative;
+    background: var(--dark);
+  }
+
+  #result-map {
+    width: 100%;
+    flex: 1;
+  }
+
+  .result-panel {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: linear-gradient(0deg, rgba(26,18,8,0.98) 0%, rgba(26,18,8,0.85) 100%);
+    border-top: 1px solid rgba(201,168,76,0.3);
+    padding: 2rem 3rem;
+    display: flex;
+    align-items: center;
+    gap: 3rem;
+  }
+
+  .result-location {
+    flex: 1;
+  }
+
+  .result-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 0.4rem;
+  }
+
+  .result-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 2rem;
+    color: var(--parchment);
+    line-height: 1.1;
+  }
+
+  .result-region {
+    font-size: 0.8rem;
+    color: var(--sand);
+    margin-top: 0.3rem;
+    font-weight: 300;
+  }
+
+  .result-stats {
+    display: flex;
+    gap: 2.5rem;
+    align-items: center;
+  }
+
+  .stat-block {
+    text-align: center;
+  }
+
+  .stat-value {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.2rem;
+    color: var(--gold);
+    line-height: 1;
+  }
+
+  .stat-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--sand);
+    margin-top: 0.3rem;
+  }
+
+  .result-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .btn-next {
+    background: var(--gold);
+    border: none;
+    color: var(--dark);
+    font-family: 'Archivo', sans-serif;
+    font-weight: 600;
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 0.9rem 2rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn-next:hover { background: var(--parchment); }
+
+  /* ── FINAL SCREEN ── */
+  #screen-final {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(ellipse at center, rgba(201,168,76,0.1) 0%, transparent 70%),
+      linear-gradient(160deg, #1a1208 0%, #2C1810 100%);
+    text-align: center;
+    gap: 0;
+  }
+
+  .final-badge {
+    font-size: 0.65rem;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 1rem;
+  }
+
+  .final-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.5rem, 5vw, 4.5rem);
+    color: var(--parchment);
+    line-height: 1.1;
+    margin-bottom: 0.5rem;
+  }
+
+  .final-score {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(5rem, 12vw, 10rem);
+    color: var(--gold);
+    line-height: 1;
+    margin: 1rem 0;
+  }
+
+  .final-max {
+    font-size: 1rem;
+    color: var(--sand);
+    margin-bottom: 2rem;
+    font-weight: 300;
+  }
+
+  .final-grade {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 1.6rem;
+    color: var(--parchment);
+    margin-bottom: 2.5rem;
+  }
+
+  .final-breakdown {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 2.5rem;
+  }
+
+  .breakdown-item {
+    background: rgba(201,168,76,0.08);
+    border: 1px solid rgba(201,168,76,0.2);
+    padding: 0.8rem 1.2rem;
+    text-align: center;
+    min-width: 80px;
+  }
+
+  .breakdown-round {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: var(--sand);
+    margin-bottom: 0.3rem;
+  }
+
+  .breakdown-pts {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.4rem;
+    color: var(--gold);
+  }
+
+  .btn-play-again {
+    background: transparent;
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-family: 'Archivo', sans-serif;
+    font-weight: 600;
+    font-size: 0.8rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    padding: 1rem 3rem;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-play-again::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--gold);
+    transform: translateX(-100%);
+    transition: transform 0.3s;
+    z-index: -1;
+  }
+
+  .btn-play-again:hover { color: var(--dark); }
+  .btn-play-again:hover::before { transform: translateX(0); }
+
+  /* ── LEAFLET OVERRIDES ── */
+  .leaflet-container { background: #1a2a1a; }
+
+  .leaflet-tile-pane { filter: saturate(0.7) brightness(0.85); }
+
+  .custom-marker-guess {
+    width: 16px; height: 16px;
+    background: var(--sky);
+    border: 2px solid white;
+    border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+
+  .custom-marker-answer {
+    width: 16px; height: 16px;
+    background: var(--red);
+    border: 2px solid white;
+    border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+
+  /* ── ANIMATIONS ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .map-hint-pin {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    font-size: 1.5rem;
+    opacity: 0.25;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 0.5; }
+  }
+
+  .timer-bar {
+    position: absolute;
+    top: 0; left: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--gold), var(--red));
+    transition: width 1s linear;
+    z-index: 101;
+  }
+</style>
+</head>
+<body>
+
+<!-- INTRO -->
+<div id="screen-intro" class="screen active">
+  <div class="intro-badge">Club Edition · Peru Geography Challenge</div>
+  <h1 class="intro-title">Perú<span>Guessr</span></h1>
+  <p class="intro-subtitle">Drop a pin on the map to guess where in Peru the photo was taken. The closer you are, the more points you earn.</p>
+  <div class="intro-divider"></div>
+  <div class="intro-rules">
+    <div class="rule-item"><span class="rule-num">5</span>Rounds</div>
+    <div class="rule-item"><span class="rule-num">5k</span>Max Points</div>
+    <div class="rule-item"><span class="rule-num">60s</span>Per Round</div>
+  </div>
+  <button class="btn-start" onclick="startGame()">Begin Journey</button>
+</div>
+
+<!-- GAME -->
+<div id="screen-game" class="screen">
+  <div class="timer-bar" id="timer-bar"></div>
+  <div class="game-header">
+    <div class="game-logo">PerúGuessr</div>
+    <div class="round-info">
+      <div class="round-label">Round</div>
+      <div class="round-num" id="round-display">1 / 5</div>
+    </div>
+    <div class="score-display">
+      <div class="score-label">Score</div>
+      <div class="score-num" id="score-display">0</div>
+    </div>
+  </div>
+
+  <div id="photo-container">
+    <img id="location-photo" src="" alt="Where in Peru?"/>
+    <div class="photo-caption" id="photo-hint"></div>
+  </div>
+
+  <div id="map-panel">
+    <div class="map-header">
+      <span class="map-title">Click to place your guess</span>
+      <button class="map-expand-btn" onclick="toggleMapSize()">⤢</button>
+    </div>
+    <div class="guess-hint" id="guess-hint-text">📍 Click anywhere on the map</div>
+    <div id="map"></div>
+    <div class="map-footer">
+      <button class="btn-guess" id="btn-guess" onclick="submitGuess()" disabled>Confirm Guess</button>
+      <button class="btn-skip" onclick="skipRound()">Skip</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESULT -->
+<div id="screen-result" class="screen">
+  <div id="result-map"></div>
+  <div class="result-panel">
+    <div class="result-location">
+      <div class="result-label">You were in</div>
+      <div class="result-name" id="result-loc-name">—</div>
+      <div class="result-region" id="result-loc-region">—</div>
+    </div>
+    <div class="result-stats">
+      <div class="stat-block">
+        <div class="stat-value" id="result-distance">—</div>
+        <div class="stat-label">km away</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-value" id="result-points">—</div>
+        <div class="stat-label">points</div>
+      </div>
+    </div>
+    <div class="result-actions">
+      <button class="btn-next" id="btn-next" onclick="nextRound()">Next Round →</button>
+    </div>
+  </div>
+</div>
+
+<!-- FINAL -->
+<div id="screen-final" class="screen">
+  <div class="final-badge">Game Over · Peru Geography Challenge</div>
+  <div class="final-title">Expedition Complete</div>
+  <div class="final-score" id="final-score">0</div>
+  <div class="final-max">out of 25,000 points</div>
+  <div class="final-grade" id="final-grade">—</div>
+  <div class="final-breakdown" id="final-breakdown"></div>
+  <button class="btn-play-again" onclick="restartGame()">Play Again</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// LOCATION DATA
+// Add your own photos by replacing the image URLs below.
+// Use Wikimedia Commons, Unsplash, or your own hosted images.
+// Each location needs: name, region, lat, lng, image (URL), hint (optional clue)
+// ═══════════════════════════════════════════════════════
+
+const LOCATIONS = [
+  {
+    name: "Machu Picchu",
+    region: "Cusco Region",
+    lat: -13.1631,
+    lng: -72.5450,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/Machu_Picchu%2C_Peru.jpg/1280px-Machu_Picchu%2C_Peru.jpg",
+    hint: "An ancient Inca citadel high in the Andes"
+  },
+  {
+    name: "Plaza Mayor de Lima",
+    region: "Lima",
+    lat: -12.0464,
+    lng: -77.0328,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8c/Lima_-_Plaza_Mayor.jpg/1280px-Lima_-_Plaza_Mayor.jpg",
+    hint: "The historic heart of the capital city"
+  },
+  {
+    name: "Lake Titicaca",
+    region: "Puno Region",
+    lat: -15.8402,
+    lng: -70.0219,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0c/Isla_de_los_Uros_-_Lake_Titicaca_-_Puno_-_Peru_%2819%29.jpg/1280px-Isla_de_los_Uros_-_Lake_Titicaca_-_Puno_-_Peru_%2819%29.jpg",
+    hint: "The world's highest navigable lake, home to floating reed islands"
+  },
+  {
+    name: "Nazca Lines",
+    region: "Ica Region",
+    lat: -14.7272,
+    lng: -75.1300,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e5/The_Nazca_Lines_-_The_Hummingbird.jpg/1280px-The_Nazca_Lines_-_The_Hummingbird.jpg",
+    hint: "Mysterious ancient geoglyphs etched into the desert"
+  },
+  {
+    name: "Huacachina",
+    region: "Ica Region",
+    lat: -14.0875,
+    lng: -75.7626,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/Laguna_de_Huacachina.jpg/1280px-Laguna_de_Huacachina.jpg",
+    hint: "A desert oasis surrounded by towering sand dunes"
+  },
+  {
+    name: "Colca Canyon",
+    region: "Arequipa Region",
+    lat: -15.5261,
+    lng: -71.9786,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/7/72/Colca_canyon_001.jpg/1280px-Colca_canyon_001.jpg",
+    hint: "One of the world's deepest canyons, home to condors"
+  },
+  {
+    name: "Chan Chan",
+    region: "La Libertad Region",
+    lat: -8.1061,
+    lng: -79.0747,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Chan_Chan_ruins.jpg/1280px-Chan_Chan_ruins.jpg",
+    hint: "The largest pre-Columbian city in South America"
+  },
+  {
+    name: "Amazon Rainforest — Iquitos",
+    region: "Loreto Region",
+    lat: -3.7491,
+    lng: -73.2538,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/10/Amazon_River_near_Iquitos.jpg/1280px-Amazon_River_near_Iquitos.jpg",
+    hint: "The world's largest tropical rainforest — Peru's wild north"
+  },
+  {
+    name: "Arequipa Cathedral",
+    region: "Arequipa Region",
+    lat: -16.3989,
+    lng: -71.5369,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Plaza_de_Armas_de_Arequipa.jpg/1280px-Plaza_de_Armas_de_Arequipa.jpg",
+    hint: "The 'White City' built of volcanic sillar stone"
+  },
+  {
+    name: "Sacsayhuamán",
+    region: "Cusco Region",
+    lat: -13.5094,
+    lng: -71.9824,
+    image: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/SacsayhuamanWalls.jpg/1280px-SacsayhuamanWalls.jpg",
+    hint: "Massive Inca stone fortress overlooking the ancient capital"
+  }
+];
+
+// ═══════════════════════════════════════════════════════
+// GAME STATE
+// ═══════════════════════════════════════════════════════
+
+const TOTAL_ROUNDS = 5;
+const MAX_SCORE_PER_ROUND = 5000;
+const TIMER_SECONDS = 60;
+const MAX_DIST_KM = 2500; // Peru is ~2500km wide at most
+
+let state = {
+  round: 0,
+  totalScore: 0,
+  roundScores: [],
+  usedIndices: [],
+  currentLocation: null,
+  guessMarker: null,
+  guessLatLng: null,
+  gameMap: null,
+  resultMap: null,
+  timerInterval: null,
+  timeLeft: TIMER_SECONDS
+};
+
+// ═══════════════════════════════════════════════════════
+// UTILITIES
+// ═══════════════════════════════════════════════════════
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLng/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function distanceToScore(km) {
+  // Exponential decay: 0km = 5000pts, MAX_DIST_KM = 0pts
+  if (km <= 0) return MAX_SCORE_PER_ROUND;
+  const score = MAX_SCORE_PER_ROUND * Math.exp(-km / (MAX_DIST_KM * 0.4));
+  return Math.round(Math.max(0, score));
+}
+
+function getRandomLocation() {
+  const available = LOCATIONS.map((_, i) => i).filter(i => !state.usedIndices.includes(i));
+  if (available.length === 0) return LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
+  const idx = available[Math.floor(Math.random() * available.length)];
+  state.usedIndices.push(idx);
+  return LOCATIONS[idx];
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function getGrade(score, max) {
+  const pct = score / max;
+  if (pct >= 0.95) return "Inca Master — You know Peru like a native!";
+  if (pct >= 0.80) return "Explorer Extraordinaire — Impressive knowledge!";
+  if (pct >= 0.60) return "Seasoned Traveler — You've done your homework.";
+  if (pct >= 0.40) return "Tourist at Heart — A trip to Peru is calling you.";
+  return "First-Timer — Time to plan that Peru adventure!";
+}
+
+// ═══════════════════════════════════════════════════════
+// GAME FLOW
+// ═══════════════════════════════════════════════════════
+
+function startGame() {
+  state = {
+    round: 0,
+    totalScore: 0,
+    roundScores: [],
+    usedIndices: [],
+    currentLocation: null,
+    guessMarker: null,
+    guessLatLng: null,
+    gameMap: null,
+    resultMap: null,
+    timerInterval: null,
+    timeLeft: TIMER_SECONDS
+  };
+  showScreen('screen-game');
+  initGameMap();
+  loadRound();
+}
+
+function initGameMap() {
+  if (state.gameMap) {
+    state.gameMap.remove();
+  }
+  state.gameMap = L.map('map', {
+    center: [-9.5, -75],
+    zoom: 5,
+    zoomControl: true,
+    attributionControl: false
+  });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18
+  }).addTo(state.gameMap);
+
+  // Draw Peru boundary hint (approximate bounding box)
+  state.gameMap.on('click', onMapClick);
+}
+
+function onMapClick(e) {
+  state.guessLatLng = e.latlng;
+  if (state.guessMarker) state.gameMap.removeLayer(state.guessMarker);
+  const icon = L.divIcon({ className: '', html: '<div class="custom-marker-guess"></div>', iconSize: [16,16] });
+  state.guessMarker = L.marker(e.latlng, { icon }).addTo(state.gameMap);
+  document.getElementById('btn-guess').disabled = false;
+  document.getElementById('guess-hint-text').textContent = `📍 Pinned at ${e.latlng.lat.toFixed(2)}°, ${e.latlng.lng.toFixed(2)}°`;
+}
+
+function loadRound() {
+  state.round++;
+  state.guessLatLng = null;
+  state.guessMarker = null;
+  state.currentLocation = getRandomLocation();
+
+  // Update UI
+  document.getElementById('round-display').textContent = `${state.round} / ${TOTAL_ROUNDS}`;
+  document.getElementById('score-display').textContent = state.totalScore.toLocaleString();
+  document.getElementById('btn-guess').disabled = true;
+  document.getElementById('guess-hint-text').textContent = '📍 Click anywhere on the map';
+
+  // Load photo
+  const img = document.getElementById('location-photo');
+  img.style.opacity = 0;
+  img.src = state.currentLocation.image;
+  img.onload = () => { img.style.opacity = 1; };
+  img.onerror = () => {
+    img.style.opacity = 1;
+    img.alt = `📷 Image could not load — ${state.currentLocation.name}`;
+  };
+
+  // Reset map
+  if (state.guessMarker) state.gameMap.removeLayer(state.guessMarker);
+  state.gameMap.setView([-9.5, -75], 5);
+
+  // Start timer
+  startTimer();
+}
+
+function startTimer() {
+  clearInterval(state.timerInterval);
+  state.timeLeft = TIMER_SECONDS;
+  const bar = document.getElementById('timer-bar');
+  bar.style.width = '100%';
+
+  state.timerInterval = setInterval(() => {
+    state.timeLeft--;
+    const pct = (state.timeLeft / TIMER_SECONDS) * 100;
+    bar.style.width = pct + '%';
+    if (state.timeLeft <= 0) {
+      clearInterval(state.timerInterval);
+      submitGuess();
+    }
+  }, 1000);
+}
+
+function submitGuess() {
+  clearInterval(state.timerInterval);
+  const loc = state.currentLocation;
+  let distKm = 0;
+  let pts = 0;
+
+  if (state.guessLatLng) {
+    distKm = haversineKm(state.guessLatLng.lat, state.guessLatLng.lng, loc.lat, loc.lng);
+    pts = distanceToScore(distKm);
+  }
+
+  state.totalScore += pts;
+  state.roundScores.push(pts);
+
+  showResult(loc, distKm, pts);
+}
+
+function skipRound() {
+  clearInterval(state.timerInterval);
+  state.roundScores.push(0);
+  showResult(state.currentLocation, null, 0);
+}
+
+function showResult(loc, distKm, pts) {
+  showScreen('screen-result');
+
+  document.getElementById('result-loc-name').textContent = loc.name;
+  document.getElementById('result-loc-region').textContent = loc.region;
+  document.getElementById('result-distance').textContent = distKm !== null ? Math.round(distKm).toLocaleString() : '—';
+  document.getElementById('result-points').textContent = pts.toLocaleString();
+
+  const btnNext = document.getElementById('btn-next');
+  btnNext.textContent = state.round >= TOTAL_ROUNDS ? 'See Final Score →' : 'Next Round →';
+
+  // Build result map
+  if (state.resultMap) {
+    state.resultMap.remove();
+  }
+  state.resultMap = L.map('result-map', {
+    center: [-9.5, -75],
+    zoom: 5,
+    zoomControl: true,
+    attributionControl: false
+  });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(state.resultMap);
+
+  // Answer marker (red)
+  const answerIcon = L.divIcon({ className: '', html: '<div class="custom-marker-answer"></div>', iconSize: [16,16] });
+  L.marker([loc.lat, loc.lng], { icon: answerIcon })
+    .bindPopup(`<b>${loc.name}</b><br>${loc.region}`)
+    .addTo(state.resultMap)
+    .openPopup();
+
+  // Guess marker + line
+  if (state.guessLatLng) {
+    const guessIcon = L.divIcon({ className: '', html: '<div class="custom-marker-guess"></div>', iconSize: [16,16] });
+    L.marker(state.guessLatLng, { icon: guessIcon })
+      .bindPopup('Your guess')
+      .addTo(state.resultMap);
+
+    L.polyline([[loc.lat, loc.lng], [state.guessLatLng.lat, state.guessLatLng.lng]], {
+      color: '#C9A84C',
+      weight: 2,
+      dashArray: '6, 4',
+      opacity: 0.8
+    }).addTo(state.resultMap);
+
+    // Fit to both points
+    const bounds = L.latLngBounds([[loc.lat, loc.lng], [state.guessLatLng.lat, state.guessLatLng.lng]]);
+    state.resultMap.fitBounds(bounds, { padding: [80, 80] });
+  } else {
+    state.resultMap.setView([loc.lat, loc.lng], 7);
+  }
+
+  setTimeout(() => state.resultMap.invalidateSize(), 100);
+}
+
+function nextRound() {
+  if (state.round >= TOTAL_ROUNDS) {
+    showFinal();
+  } else {
+    showScreen('screen-game');
+    setTimeout(() => state.gameMap.invalidateSize(), 100);
+    loadRound();
+  }
+}
+
+function showFinal() {
+  showScreen('screen-final');
+  document.getElementById('final-score').textContent = state.totalScore.toLocaleString();
+  document.getElementById('final-grade').textContent = getGrade(state.totalScore, TOTAL_ROUNDS * MAX_SCORE_PER_ROUND);
+
+  const breakdown = document.getElementById('final-breakdown');
+  breakdown.innerHTML = state.roundScores.map((pts, i) => `
+    <div class="breakdown-item">
+      <div class="breakdown-round">Round ${i+1}</div>
+      <div class="breakdown-pts">${pts.toLocaleString()}</div>
+    </div>
+  `).join('');
+}
+
+function restartGame() {
+  startGame();
+}
+
+function toggleMapSize() {
+  document.getElementById('map-panel').classList.toggle('expanded');
+  setTimeout(() => state.gameMap.invalidateSize(), 300);
+}
+</script>
+</body>
+</html>
